@@ -953,6 +953,23 @@ const CERT_DETALLE_PDF = {
   7: 'INGEMAX_Certificado7_DetalleOSBL.pdf',
 };
 
+// Certificados facturados por AKTOR: subtotal × 1,05 (5% costo empresa) + IVA 10%
+const CERT_FACTURA_AKTOR = new Set([8]);
+
+function certDesgloseAktor_(group){
+  const subtotal = group.reduce((s,r)=>s+(Number(r.total)||0), 0);
+  const facturado = subtotal * 1.05;
+  const iva = facturado * 0.10;
+  return { subtotal, facturado, iva, total: facturado + iva };
+}
+
+// USD con centavos solo si el monto realmente los tiene (no cambia cómo se ven los certificados anteriores)
+function fmtUSDc(n){
+  const cents = Math.round(n*100);
+  const hasCents = Math.abs(n*100 - cents) < 1e-6 && cents % 100 !== 0;
+  return 'USD ' + n.toLocaleString('es-AR', hasCents ? {minimumFractionDigits:2, maximumFractionDigits:2} : {maximumFractionDigits:0});
+}
+
 function renderCertMensual(){
   const el = document.getElementById('certMensualWrap');
   if(!CERT_MENSUAL.length){ el.innerHTML = '<div class="c-empty">Sin certificados cargados.</div>'; return; }
@@ -969,8 +986,11 @@ function renderCertMensual(){
     const estadoCell = EDIT_MODE
       ? `<button class="estado-btn ${pagado?'estado-ok':'estado-pend'}" onclick="toggleCertMensual(${certId}, this)">${pagado?'✔ Cobrado':'Pendiente'}</button>`
       : `<span class="estado-badge ${pagado?'estado-ok':'estado-pend'}">${pagado?'✔ Cobrado':'Pendiente'}</span>`;
+    const aktor = CERT_FACTURA_AKTOR.has(certId) ? certDesgloseAktor_(group) : null;
     group.forEach((r, idx)=>{
-      const totalMesNote = transporteTotal>0
+      const totalMesNote = aktor
+        ? `<span class="c-fechas" style="color:var(--gris5);">Subtotal ${fmtUSDc(aktor.subtotal)}<br>Facturado AKTOR (×1,05) ${fmtUSDc(aktor.facturado)}<br>IVA 10% ${fmtUSDc(aktor.iva)}</span>`
+        : transporteTotal>0
         ? `<span class="c-fechas" style="color:var(--gris5);">Neto INGEMAX: ${fmtUSD(Math.round(netoIngemax))} · Terceros: ${fmtUSD(Math.round(transporteTotal))}</span>`
         : '';
       const detallePdf = CERT_DETALLE_PDF[certId];
@@ -981,7 +1001,8 @@ function renderCertMensual(){
         ? `<td class="c-viaje" rowspan="${group.length}">Cert. Nº${certId} — ${r.mes}<span class="c-fechas">Cobro: ${r.fechaCobro||'—'}</span><br>${accionBtn}</td>`
         : '';
       const estadoTd = idx===0 ? `<td class="num" rowspan="${group.length}">${estadoCell}</td>` : '';
-      const totalMesTd = idx===0 ? `<td class="num" rowspan="${group.length}">${fmtUSD(Math.round(r.totalMes))}${totalMesNote}</td>` : '';
+      const totalMesMostrado = aktor ? fmtUSDc(aktor.total) : fmtUSD(Math.round(r.totalMes));
+      const totalMesTd = idx===0 ? `<td class="num" rowspan="${group.length}">${totalMesMostrado}${totalMesNote}</td>` : '';
       rowsHtml += `<tr class="${idx===0?'group-start':''}${r.esTransporte?' row-transporte':''}">
         ${certCell}
         <td>${r.esTransporte?'<span class="tag-transporte">🔁 Transporte de fondos — no es honorario INGEMAX</span><br>':''}${r.descripcion}${r.observaciones?`<span class="c-fechas" style="color:var(--gris5);">${r.observaciones}</span>`:''}</td>
@@ -1131,9 +1152,15 @@ function buildCertPage_(certId){
     <td class="num">${fmtUSD(Math.round(r.precio))}</td>
     <td class="num">${fmtUSD(Math.round(r.total))}</td>
   </tr>`).join('');
-  const desgloseRow = transporteTotal>0
+  const aktor = CERT_FACTURA_AKTOR.has(certId) ? certDesgloseAktor_(group) : null;
+  const desgloseRow = aktor
+    ? `<tr><td colspan="3">SUBTOTAL DEL CERTIFICADO</td><td class="num">${fmtUSDc(aktor.subtotal)}</td></tr>
+       <tr><td colspan="3">Facturado AKTOR (subtotal × 1,05)</td><td class="num">${fmtUSDc(aktor.facturado)}</td></tr>
+       <tr><td colspan="3">IVA 10%</td><td class="num">${fmtUSDc(aktor.iva)}</td></tr>`
+    : transporteTotal>0
     ? `<tr><td colspan="3">Neto INGEMAX / Transporte de fondos a terceros</td><td class="num">${fmtUSD(Math.round(netoIngemax))} / ${fmtUSD(Math.round(transporteTotal))}</td></tr>`
     : '';
+  const totalMostrado = aktor ? fmtUSDc(aktor.total) : fmtUSD(Math.round(totalMes));
   return `<div class="ps-page">
     <div class="ps-head">
       <img src="${logoSrc}" alt="INGEMAX S.A.">
@@ -1147,7 +1174,7 @@ function buildCertPage_(certId){
       <tbody>${rows}</tbody>
       <tfoot>
         ${desgloseRow}
-        <tr class="ps-total-row"><td colspan="3">TOTAL DEL CERTIFICADO</td><td class="num">${fmtUSD(Math.round(totalMes))}</td></tr>
+        <tr class="ps-total-row"><td colspan="3">TOTAL DEL CERTIFICADO</td><td class="num">${totalMostrado}</td></tr>
       </tfoot>
     </table>
     <div class="ps-foot">INGEMAX S.A. · Dirección Técnica de Obra · AlcoEnergy — Planta Industrial de Etanol</div>
