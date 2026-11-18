@@ -663,6 +663,7 @@ function dayDiff(a,b){ return Math.round((new Date(b)-new Date(a))/86400000); }
 function fmtDate(d){ const dt=new Date(d+'T00:00:00'); return dt.toLocaleDateString('es-AR',{day:'2-digit',month:'short'}); }
 function fmtFechaLarga(d){
   if(!d) return '—';
+  if(!/^\d{4}-\d{2}-\d{2}/.test(d)) return d; // texto libre (ej. "1 al 10 de noviembre de 2026")
   const dt = new Date(d+'T00:00:00');
   const meses = ['Enero','Febrero','Marzo','Abril','Mayo','Junio','Julio','Agosto','Septiembre','Octubre','Noviembre','Diciembre'];
   return `${dt.getDate()} de ${meses[dt.getMonth()]} ${dt.getFullYear()}`;
@@ -951,14 +952,20 @@ async function toggleCertMensual(certId, btn){
 const CERT_DETALLE_PDF = {
   6: 'INGEMAX_Certificado6_DetalleOSBL.pdf',
   7: 'INGEMAX_Certificado7_DetalleOSBL.pdf',
+  8: 'INGEMAX_Certificado8.pdf',
+  9: 'INGEMAX_Certificado9.pdf',
+  10: 'INGEMAX_Certificado10_DetalleOSBL.pdf',
 };
+// Los certificados 8 y 9 no llevan detalle OSBL: el botón dice solo "Descargar"
+const CERT_SIN_DETALLE_OSBL = new Set([8, 9]);
 
-// Certificados facturados por AKTOR: subtotal × 1,05 (5% costo empresa) + IVA 10%
-const CERT_FACTURA_AKTOR = new Set([8]);
+// Certificados facturados por AKTOR: subtotal × 1,025 + IVA 10% (así figuran los PDF emitidos 8, 9 y 10)
+const CERT_FACTOR_AKTOR = 1.025;
+const CERT_FACTURA_AKTOR = new Set([8, 9, 10]);
 
 function certDesgloseAktor_(group){
   const subtotal = group.reduce((s,r)=>s+(Number(r.total)||0), 0);
-  const facturado = subtotal * 1.05;
+  const facturado = subtotal * CERT_FACTOR_AKTOR;
   const iva = facturado * 0.10;
   return { subtotal, facturado, iva, total: facturado + iva };
 }
@@ -966,9 +973,11 @@ function certDesgloseAktor_(group){
 // USD con centavos solo si el monto realmente los tiene (no cambia cómo se ven los certificados anteriores)
 function fmtUSDc(n){
   const cents = Math.round(n*100);
-  const hasCents = Math.abs(n*100 - cents) < 1e-6 && cents % 100 !== 0;
-  return 'USD ' + n.toLocaleString('es-AR', hasCents ? {minimumFractionDigits:2, maximumFractionDigits:2} : {maximumFractionDigits:0});
+  const hasCents = cents % 100 !== 0;
+  return 'USD ' + (cents/100).toLocaleString('es-AR', hasCents ? {minimumFractionDigits:2, maximumFractionDigits:2} : {maximumFractionDigits:0});
 }
+// Líneas de certificados facturados por AKTOR: con centavos si los tienen; el resto de los certificados sigue redondeado
+function fmtLineaCert_(aktor, n){ return aktor ? fmtUSDc(n) : fmtUSD(Math.round(n)); }
 
 function renderCertMensual(){
   const el = document.getElementById('certMensualWrap');
@@ -989,13 +998,13 @@ function renderCertMensual(){
     const aktor = CERT_FACTURA_AKTOR.has(certId) ? certDesgloseAktor_(group) : null;
     group.forEach((r, idx)=>{
       const totalMesNote = aktor
-        ? `<span class="c-fechas" style="color:var(--gris5);">Subtotal ${fmtUSDc(aktor.subtotal)}<br>Facturado AKTOR (×1,05) ${fmtUSDc(aktor.facturado)}<br>IVA 10% ${fmtUSDc(aktor.iva)}</span>`
+        ? `<span class="c-fechas" style="color:var(--gris5);">Subtotal ${fmtUSDc(aktor.subtotal)}<br>Facturado AKTOR (×1,025) ${fmtUSDc(aktor.facturado)}<br>IVA 10% ${fmtUSDc(aktor.iva)}</span>`
         : transporteTotal>0
         ? `<span class="c-fechas" style="color:var(--gris5);">Neto INGEMAX: ${fmtUSD(Math.round(netoIngemax))} · Terceros: ${fmtUSD(Math.round(transporteTotal))}</span>`
         : '';
       const detallePdf = CERT_DETALLE_PDF[certId];
       const accionBtn = detallePdf
-        ? `<a class="print-btn" href="${detallePdf}" target="_blank" rel="noopener" download>⬇ Descargar (detalle OSBL)</a>`
+        ? `<a class="print-btn" href="${detallePdf}" target="_blank" rel="noopener" download>⬇ Descargar${CERT_SIN_DETALLE_OSBL.has(certId) ? '' : ' (detalle OSBL)'}</a>`
         : `<button class="print-btn" onclick="printCertificado(${certId})">🖨 Imprimir</button>`;
       const certCell = idx===0
         ? `<td class="c-viaje" rowspan="${group.length}">Cert. Nº${certId} — ${r.mes}<span class="c-fechas">Cobro: ${r.fechaCobro||'—'}</span><br>${accionBtn}</td>`
@@ -1007,8 +1016,8 @@ function renderCertMensual(){
         ${certCell}
         <td>${r.esTransporte?'<span class="tag-transporte">🔁 Transporte de fondos — no es honorario INGEMAX</span><br>':''}${r.descripcion}${r.observaciones?`<span class="c-fechas" style="color:var(--gris5);">${r.observaciones}</span>`:''}</td>
         <td class="num">${r.cantidad}</td>
-        <td class="num">${fmtUSD(Math.round(r.precio))}</td>
-        <td class="num">${fmtUSD(Math.round(r.total))}</td>
+        <td class="num">${fmtLineaCert_(aktor, r.precio)}</td>
+        <td class="num">${fmtLineaCert_(aktor, r.total)}</td>
         ${totalMesTd}
         ${estadoTd}
       </tr>`;
@@ -1146,16 +1155,16 @@ function buildCertPage_(certId){
   const transporteTotal = group.filter(r=>r.esTransporte).reduce((s,r)=>s+r.total,0);
   const netoIngemax = totalMes - transporteTotal;
   const logoSrc = document.querySelector('.logo-box img')?.getAttribute('src') || '';
+  const aktor = CERT_FACTURA_AKTOR.has(certId) ? certDesgloseAktor_(group) : null;
   const rows = group.map(r=>`<tr>
     <td>${r.esTransporte?'<span class="ps-tag-transporte">TRANSPORTE DE FONDOS — NO ES HONORARIO INGEMAX</span><br>':''}${r.descripcion}${r.observaciones?` — <i>${r.observaciones}</i>`:''}</td>
     <td class="num">${r.cantidad}</td>
-    <td class="num">${fmtUSD(Math.round(r.precio))}</td>
-    <td class="num">${fmtUSD(Math.round(r.total))}</td>
+    <td class="num">${fmtLineaCert_(aktor, r.precio)}</td>
+    <td class="num">${fmtLineaCert_(aktor, r.total)}</td>
   </tr>`).join('');
-  const aktor = CERT_FACTURA_AKTOR.has(certId) ? certDesgloseAktor_(group) : null;
   const desgloseRow = aktor
     ? `<tr><td colspan="3">SUBTOTAL DEL CERTIFICADO</td><td class="num">${fmtUSDc(aktor.subtotal)}</td></tr>
-       <tr><td colspan="3">Facturado AKTOR (subtotal × 1,05)</td><td class="num">${fmtUSDc(aktor.facturado)}</td></tr>
+       <tr><td colspan="3">Facturado AKTOR (subtotal × 1,025)</td><td class="num">${fmtUSDc(aktor.facturado)}</td></tr>
        <tr><td colspan="3">IVA 10%</td><td class="num">${fmtUSDc(aktor.iva)}</td></tr>`
     : transporteTotal>0
     ? `<tr><td colspan="3">Neto INGEMAX / Transporte de fondos a terceros</td><td class="num">${fmtUSD(Math.round(netoIngemax))} / ${fmtUSD(Math.round(transporteTotal))}</td></tr>`
