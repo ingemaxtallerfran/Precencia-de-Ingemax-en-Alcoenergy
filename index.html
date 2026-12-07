@@ -169,6 +169,14 @@
     background:var(--naranja);color:#fff;text-decoration:none;padding:10px 20px;border-radius:var(--rsm);
   }
   .cl-download:hover{opacity:.9;}
+  .cl-downloads{display:flex;gap:10px;flex-wrap:wrap;}
+  .ct-block{margin-top:22px;}
+  .ct-block:first-child{margin-top:0;}
+  .ct-head{display:flex;align-items:baseline;gap:10px;flex-wrap:wrap;margin-bottom:8px;}
+  .ct-head h3{font-family:var(--cond);font-size:18px;font-weight:900;text-transform:uppercase;letter-spacing:.02em;margin:0;}
+  .ct-tag{font-family:var(--cond);font-size:12px;font-weight:700;padding:2px 9px;border-radius:999px;border:1px solid var(--borde);color:var(--gris5);}
+  .ct-tag.on{color:var(--naranja);border-color:var(--naranja);}
+  .ct-note{font-family:var(--sans);font-size:13px;color:var(--texto2);margin:0 0 10px;line-height:1.5;}
 
   /* ── STATS GRANDES (Certificados / OSBL: le damos peso a la plata) ── */
   .big-stats{display:flex;flex-wrap:wrap;gap:12px;margin-bottom:20px;}
@@ -397,8 +405,8 @@
         </div>
         <div class="cl-title">
           <div class="cl-eyebrow">Servicios Profesionales Internacionales · Auditoría Técnica, Dirección Técnica e Ingeniería de Valor</div>
-          <h2>Propuesta / Contrato de Dirección Técnica</h2>
-          <div class="cl-date">12 / 05 / 2026</div>
+          <h2>Contratos de Dirección Técnica</h2>
+          <div class="cl-date">Contrato 1 · 18 / 05 / 2026 &nbsp;·&nbsp; Contrato 2 (2ª etapa) · desde 01 / 10 / 2026</div>
         </div>
         <div class="cl-meta">
           <div><b>Comitente:</b> AlcoEnergy</div>
@@ -406,7 +414,10 @@
           <div><b>Ubicación:</b> Ñu Ruguá, camino a la Pastora, a 700 m de Ruta PY-08 — Coronel Oviedo, Paraguay</div>
           <div><b>Atención:</b> Sr. Cristhian Machuca</div>
         </div>
-        <a class="cl-download" href="contrato-ingemax-alcoenergy.pdf" target="_blank" rel="noopener">⬇ Descargar contrato original (PDF)</a>
+        <div class="cl-downloads">
+          <a class="cl-download" href="contrato-ingemax-alcoenergy.pdf" target="_blank" rel="noopener">⬇ Contrato 1 · original (PDF)</a>
+          <a class="cl-download" href="contrato-dt-2da-etapa-alcoenergy.pdf" target="_blank" rel="noopener">⬇ Contrato 2 · DT 2ª etapa (PDF)</a>
+        </div>
       </div>
       <div id="contratoWrap"></div>
     </section>
@@ -550,7 +561,7 @@ let CERT_MENSUAL = [];
 let CERT_OSBL = [];
 
 const MODULE_HEADERS = {
-  contrato:      { eyebrow:'Contrato',     title:'Contrato AlcoEnergy',     subt:'Alcance, ítems y forma de pago acordados con AlcoEnergy.' },
+  contrato:      { eyebrow:'Contrato',     title:'Contratos AlcoEnergy',     subt:'Los dos contratos con AlcoEnergy: alcance, ítems, precios y forma de pago.' },
   certificados:  { eyebrow:'Certificados', title:'Certificados de cobro',   subt:'Cobro mensual a AlcoEnergy — Ítem C, Ítem D y viáticos.' },
   osbl:          { eyebrow:'OSBL',         title:'Honorarios OSBL',         subt:'Nota de honorarios y certificados por subcontratista.' },
   presencia:     { eyebrow:'Seguimiento de obra', title:'Presencia en obra', subt:'Calendario de estadías y costos de cada viaje.' },
@@ -920,18 +931,33 @@ async function togglePagado(btn){
 function renderContrato(){
   const el = document.getElementById('contratoWrap');
   if(!CONTRATO.length){ el.innerHTML = '<div class="c-empty">Sin datos de contrato cargados.</div>'; return; }
-  const rows = CONTRATO.map(c => `<tr>
-    <td class="ct-item">${c.item}</td>
-    <td>${c.descripcion}</td>
-    <td>${c.unidad}</td>
-    <td>${c.precio}</td>
-    <td>${c.formaPago}</td>
-    <td>${c.cobrado}</td>
-  </tr>`).join('');
-  el.innerHTML = `<table class="contrato-tbl">
-    <thead><tr><th>Ítem</th><th>Descripción</th><th>Unidad</th><th>Precio</th><th>Forma de pago</th><th>Cobrado</th></tr></thead>
-    <tbody>${rows}</tbody>
-  </table>`;
+  const META = {
+    '1': { titulo:'Contrato 1 · Contrato original', fecha:'Firmado el 18/05/2026', tag:'Ítems A, B y C cumplidos · Ítem D sigue vigente', on:false,
+           nota:'Dirección técnica de obra, auditoría técnica e ingeniería de valor. Se cobraba en dólares, sin factura. Certificados Nº 1 a 7.' },
+    '2': { titulo:'Contrato 2 · Dirección Técnica 2ª etapa', fecha:'Vigente desde el 01/10/2026', tag:'Vigente', on:true,
+           nota:'Sube la mensualidad (Ítem C pasa de USD 20.000 a USD 30.000) y se pasa a mes calendario. Lo factura y cobra en Paraguay AKTOR PARAGUAY S.A., con un 2,5% de costo empresa más IVA. Certificados desde el Nº 8.' }
+  };
+  const grupos = {};
+  CONTRATO.forEach(c=>{ const k = String(c.contrato||'1').trim() || '1'; (grupos[k] = grupos[k] || []).push(c); });
+  el.innerHTML = Object.keys(grupos).sort().map(k=>{
+    const m = META[k] || { titulo:'Contrato '+k, fecha:'', tag:'', on:false, nota:'' };
+    const rows = grupos[k].map(c => `<tr>
+      <td class="ct-item">${c.item}</td>
+      <td>${c.descripcion}</td>
+      <td>${c.unidad}</td>
+      <td>${c.precio}</td>
+      <td>${c.formaPago}</td>
+      <td>${c.cobrado}</td>
+    </tr>`).join('');
+    return `<div class="ct-block">
+      <div class="ct-head"><h3>${m.titulo}</h3><span class="ct-tag${m.on?' on':''}">${m.tag}</span><span class="ct-tag">${m.fecha}</span></div>
+      <p class="ct-note">${m.nota}</p>
+      <table class="contrato-tbl">
+        <thead><tr><th>Ítem</th><th>Descripción</th><th>Unidad</th><th>Precio</th><th>Forma de pago</th><th>Cobrado</th></tr></thead>
+        <tbody>${rows}</tbody>
+      </table>
+    </div>`;
+  }).join('');
 }
 
 // ---------- FACTURACIÓN: Cobro mensual ----------
@@ -955,13 +981,15 @@ const CERT_DETALLE_PDF = {
   8: 'INGEMAX_Certificado8.pdf',
   9: 'INGEMAX_Certificado9.pdf',
   10: 'INGEMAX_Certificado10_DetalleOSBL.pdf',
+  11: 'INGEMAX_Certificado11.pdf',
+  12: 'INGEMAX_Certificado12_DetalleOSBL.pdf',
 };
 // Los certificados 8 y 9 no llevan detalle OSBL: el botón dice solo "Descargar"
-const CERT_SIN_DETALLE_OSBL = new Set([8, 9]);
+const CERT_SIN_DETALLE_OSBL = new Set([8, 9, 11]);
 
 // Certificados facturados por AKTOR: subtotal × 1,025 + IVA 10% (así figuran los PDF emitidos 8, 9 y 10)
 const CERT_FACTOR_AKTOR = 1.025;
-const CERT_FACTURA_AKTOR = new Set([8, 9, 10]);
+const CERT_FACTURA_AKTOR = new Set([8, 9, 10, 11, 12]);
 
 function certDesgloseAktor_(group){
   const subtotal = group.reduce((s,r)=>s+(Number(r.total)||0), 0);
